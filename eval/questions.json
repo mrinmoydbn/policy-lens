@@ -1,0 +1,779 @@
+[
+  {
+    "id": "nm-01",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "exact_sub_limit",
+    "question": "What percentage of the sum insured can I claim per day for room and nursing charges and for ICU or ICCU?",
+    "expected_pages": [
+      9
+    ],
+    "expected_clauses": [
+      "3.1(a)",
+      "3.1(b)"
+    ],
+    "expected_keywords": [
+      "1% per day",
+      "2% per day"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 9,
+        "clause": "3.1",
+        "anchor": "not exceeding 1% of the Sum Insured per day",
+        "source_clause": "3.1(a)"
+      },
+      {
+        "page": 9,
+        "clause": "3.1",
+        "anchor": "not exceeding 2% of the Sum Insured per day",
+        "source_clause": "3.1(b)"
+      }
+    ]
+  },
+  {
+    "id": "nm-02",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "exact_sub_limit",
+    "question": "If I buy Optional Cover III with an Rs. 8 lakh sum insured, what additional cataract amount does it add and when can I use it?",
+    "expected_pages": [
+      12
+    ],
+    "expected_clauses": [
+      "3.15"
+    ],
+    "expected_keywords": [
+      "80,000",
+      "thirty-six months"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 12,
+        "clause": "3.15",
+        "anchor": "Rs. 8,00,000 | Rs. 80,000"
+      },
+      {
+        "page": 12,
+        "clause": "3.15",
+        "anchor": "thirty-six months from the date of opting this cover"
+      }
+    ]
+  },
+  {
+    "id": "nm-03",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "exact_sub_limit",
+    "question": "What is the per-policy-period cap for medically indicated robotic surgery under the modern treatment table?",
+    "expected_pages": [
+      14
+    ],
+    "expected_clauses": [
+      "3.20.7"
+    ],
+    "expected_keywords": [
+      "50% of Sum Insured",
+      "5 Lakh"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 14,
+        "clause": "3.20",
+        "anchor": "Robotic surgeries. | Upto 50% of Sum Insured subject to Maximum of Rs. 5 Lakh",
+        "source_clause": "3.20.7"
+      }
+    ]
+  },
+  {
+    "id": "nm-04",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "exact_clause",
+    "question": "Under Excl02, how long must I wait for cataract surgery if it is not due to an accident and there is no longer PED wait?",
+    "expected_pages": [
+      16
+    ],
+    "expected_clauses": [
+      "Excl 02"
+    ],
+    "expected_keywords": [
+      "24 months",
+      "Cataract"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 16,
+        "clause": "Excl 02",
+        "anchor": "Cataract and age-related eye ailments"
+      }
+    ]
+  },
+  {
+    "id": "nm-05",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "exact_clause",
+    "question": "Does clause 4.4.17 allow the cost of domiciliary hospitalization?",
+    "expected_pages": [
+      19
+    ],
+    "expected_clauses": [
+      "4.4.17"
+    ],
+    "expected_keywords": [
+      "Domiciliary Hospitalization"
+    ],
+    "expected_verdict": "Excluded",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 19,
+        "clause": "4.4.17",
+        "anchor": "Any expenses incurred on Domiciliary Hospitalization"
+      }
+    ]
+  },
+  {
+    "id": "nm-06",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "semantic",
+    "question": "If I pick a pricier hospital room than my plan allows, does the insurer also scale down what it pays towards lab work and scans?",
+    "expected_pages": [
+      9
+    ],
+    "expected_clauses": [
+      "3.2"
+    ],
+    "expected_keywords": [
+      "Proportionate Deduction",
+      "Cost of Diagnostics"
+    ],
+    "expected_verdict": "Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 9,
+        "clause": "3.2",
+        "anchor": "Cost of Diagnostics"
+      }
+    ]
+  },
+  {
+    "id": "nm-07",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "compound",
+    "question": "What are the daily limits for my ward and critical-care bed, and what is the standard per-eye cataract payout cap before any optional enhancement?",
+    "expected_pages": [
+      9
+    ],
+    "expected_clauses": [
+      "3.1(a)",
+      "3.1(b)",
+      "3.3"
+    ],
+    "expected_keywords": [
+      "1% per day",
+      "2% per day",
+      "20% of the Sum Insured",
+      "50,000 per eye"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 9,
+        "clause": "3.1",
+        "anchor": "not exceeding 1% of the Sum Insured per day",
+        "source_clause": "3.1(a)"
+      },
+      {
+        "page": 9,
+        "clause": "3.1",
+        "anchor": "not exceeding 2% of the Sum Insured per day",
+        "source_clause": "3.1(b)"
+      },
+      {
+        "page": 9,
+        "clause": "3.3",
+        "anchor": "for each eye, shall not exceed 20% of the Sum Insured"
+      }
+    ]
+  },
+  {
+    "id": "nm-08",
+    "pdf_filename": "new_india_mediclaim.pdf",
+    "category": "unanswerable",
+    "question": "Has New India already deposited my reimbursement for the hospital bill I filed last Friday?",
+    "expected_pages": [],
+    "expected_clauses": [],
+    "expected_keywords": [],
+    "expected_verdict": "Not Specified",
+    "should_abstain": true,
+    "evidence_targets": []
+  },
+  {
+    "id": "uh-01",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "exact_sub_limit",
+    "question": "What per-policy-period limit does the modern treatments table put on medically indicated balloon sinuplasty?",
+    "expected_pages": [
+      9
+    ],
+    "expected_clauses": [
+      "3.4.2"
+    ],
+    "expected_keywords": [
+      "Balloon Sinuplasty",
+      "Up to sum insured"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 9,
+        "clause": "3.4",
+        "anchor": "Balloon Sinuplasty. | Upto Sum Insured",
+        "source_clause": "3.4.2"
+      }
+    ]
+  },
+  {
+    "id": "uh-02",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "exact_clause",
+    "question": "How long is the pre-existing disease waiting period from first inception under Excl01, assuming no portability credit?",
+    "expected_pages": [
+      10
+    ],
+    "expected_clauses": [
+      "Excl 01"
+    ],
+    "expected_keywords": [
+      "36 months",
+      "continuous coverage"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 10,
+        "clause": "Excl 01",
+        "anchor": "36 months of continuous coverage"
+      }
+    ]
+  },
+  {
+    "id": "uh-03",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "exact_clause",
+    "question": "Under Excl02, can I claim for a non-accidental hernia operation eight months into my first policy?",
+    "expected_pages": [
+      10
+    ],
+    "expected_clauses": [
+      "Excl 02"
+    ],
+    "expected_keywords": [
+      "Hernia",
+      "12 months"
+    ],
+    "expected_verdict": "Excluded",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 10,
+        "clause": "Excl 02",
+        "anchor": "12 months of continuous coverage"
+      }
+    ]
+  },
+  {
+    "id": "uh-04",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "semantic",
+    "question": "Will this plan pay for reshaping healthy teeth just to improve my smile, with no sickness or injury?",
+    "expected_pages": [
+      13
+    ],
+    "expected_clauses": [
+      "4.23"
+    ],
+    "expected_keywords": [
+      "Dental treatment",
+      "cosmetic or aesthetic"
+    ],
+    "expected_verdict": "Excluded",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 13,
+        "clause": "4.23",
+        "anchor": "cosmetic or aesthetic procedure"
+      }
+    ]
+  },
+  {
+    "id": "uh-05",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "semantic",
+    "question": "Our household's main wage earner is admitted and the hospital claim is accepted. Is there any cash for days they cannot work, and how is it capped?",
+    "expected_pages": [
+      8
+    ],
+    "expected_clauses": [
+      "3.3"
+    ],
+    "expected_keywords": [
+      "50 per day",
+      "15 days",
+      "3 days"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 8,
+        "clause": "3.3",
+        "anchor": "maximum of period of 15 days"
+      }
+    ]
+  },
+  {
+    "id": "uh-06",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "compound",
+    "question": "Under the modern treatment schedule, what are the separate policy-period limits for focused ultrasound (HIFU) and oral chemotherapy?",
+    "expected_pages": [
+      9,
+      10
+    ],
+    "expected_clauses": [
+      "3.4.1",
+      "3.4.4"
+    ],
+    "expected_keywords": [
+      "HIFU",
+      "oral chemotherapy",
+      "up to sum insured"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 9,
+        "clause": "3.4",
+        "anchor": "Uterine Artery Embolization and HIFU",
+        "source_clause": "3.4.1"
+      },
+      {
+        "page": 10,
+        "clause": "3.4",
+        "anchor": "Oral chemotherapy. | Upto Sum Insured",
+        "source_clause": "3.4.4"
+      }
+    ]
+  },
+  {
+    "id": "uh-07",
+    "pdf_filename": "new_india_universal_health.pdf",
+    "category": "unanswerable",
+    "question": "What is the exact renewal premium I will pay next year for my family at my current address, including tax?",
+    "expected_pages": [],
+    "expected_clauses": [],
+    "expected_keywords": [],
+    "expected_verdict": "Not Specified",
+    "should_abstain": true,
+    "evidence_targets": []
+  },
+  {
+    "id": "hd-01",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "exact_sub_limit",
+    "question": "Under the main hospitalization wording, what are the default room rent and ICU bed limits if my policy schedule does not specify something different?",
+    "expected_pages": [
+      11
+    ],
+    "expected_clauses": [
+      "1.1(a)",
+      "1.1(b)"
+    ],
+    "expected_keywords": [
+      "At Actuals",
+      "Policy Schedule",
+      "ICCU"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 11,
+        "clause": "1.1",
+        "anchor": "Room rent limit shall be",
+        "source_clause": "1.1(a)"
+      },
+      {
+        "page": 11,
+        "clause": "1.1",
+        "anchor": "for bed charges shall be",
+        "source_clause": "1.1(b)"
+      }
+    ]
+  },
+  {
+    "id": "hd-02",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "exact_clause",
+    "question": "What is the default PED wait under Excl01 and what must have happened at application for the condition to be covered afterward?",
+    "expected_pages": [
+      30,
+      31
+    ],
+    "expected_clauses": [
+      "Excl 01"
+    ],
+    "expected_keywords": [
+      "36 months",
+      "declared",
+      "accepted by Insurer"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 30,
+        "clause": "Excl 01",
+        "anchor": "expiry of 36 months"
+      },
+      {
+        "page": 31,
+        "clause": "Excl 01",
+        "anchor": "declared at the time of application and accepted by Insurer"
+      }
+    ]
+  },
+  {
+    "id": "hd-03",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "exact_clause",
+    "question": "Does Excl02 apply to cataract and how long is the listed-condition wait for a non-accidental case?",
+    "expected_pages": [
+      31
+    ],
+    "expected_clauses": [
+      "Excl 02"
+    ],
+    "expected_keywords": [
+      "Cataract",
+      "24 months",
+      "accident exception"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 31,
+        "clause": "Excl 02",
+        "anchor": "24 months of continuous coverage"
+      },
+      {
+        "page": 31,
+        "clause": "Excl 02",
+        "anchor": "Cataract and other disorders of lens and Retina"
+      }
+    ]
+  },
+  {
+    "id": "hd-04",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "semantic",
+    "question": "Every ward is full, so my clinician puts in writing that medically necessary inpatient-level care will be given in my bedroom. Can the plan help with that bill?",
+    "expected_pages": [
+      12
+    ],
+    "expected_clauses": [
+      "1.3"
+    ],
+    "expected_keywords": [
+      "Domiciliary Hospitalization",
+      "prescribed in writing",
+      "non-availability of room"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 12,
+        "clause": "1.3",
+        "anchor": "non-availability of room in a Hospital"
+      }
+    ]
+  },
+  {
+    "id": "hd-05",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "semantic",
+    "question": "For an eligible procedure that lets me leave the same afternoon, does the insurer still insist I stay overnight?",
+    "expected_pages": [
+      11,
+      12
+    ],
+    "expected_clauses": [
+      "1.1.1"
+    ],
+    "expected_keywords": [
+      "24 consecutive hours",
+      "time limit shall not apply",
+      "Day Care Treatment"
+    ],
+    "expected_verdict": "Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 11,
+        "clause": "1.1.1",
+        "anchor": "24 consecutive hours"
+      },
+      {
+        "page": 12,
+        "clause": "1.1.1",
+        "anchor": "time limit shall not apply in respect of Day Care Treatment"
+      }
+    ]
+  },
+  {
+    "id": "hd-06",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "compound",
+    "question": "Will the base plan pay for emergency transfer by road, and when is a helicopter to the nearest hospital considered instead?",
+    "expected_pages": [
+      11,
+      16
+    ],
+    "expected_clauses": [
+      "1.1.1",
+      "2.1"
+    ],
+    "expected_keywords": [
+      "road Ambulance",
+      "nearest Hospital",
+      "ground transportation cannot provide"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 11,
+        "clause": "1.1.1",
+        "anchor": "Expenses incurred on road Ambulance"
+      },
+      {
+        "page": 16,
+        "clause": "2.1",
+        "anchor": "ground transportation cannot provide"
+      }
+    ]
+  },
+  {
+    "id": "hd-07",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "unanswerable",
+    "question": "What is the current available bed count at the nearest cashless network hospital tonight?",
+    "expected_pages": [],
+    "expected_clauses": [],
+    "expected_keywords": [],
+    "expected_verdict": "Not Specified",
+    "should_abstain": true,
+    "evidence_targets": []
+  },
+  {
+    "id": "hd-08",
+    "pdf_filename": "hdfc_optima_secure.pdf",
+    "category": "unanswerable",
+    "question": "Does this wording identify the name and rota of the doctor assigned to my existing cashless claim?",
+    "expected_pages": [],
+    "expected_clauses": [],
+    "expected_keywords": [],
+    "expected_verdict": "Not Specified",
+    "should_abstain": true,
+    "evidence_targets": []
+  },
+  {
+    "id": "st-01",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "exact_sub_limit",
+    "question": "With an Rs. 5 lakh sum insured, what is the modern treatment table limit for robotic surgery?",
+    "expected_pages": [
+      10
+    ],
+    "expected_clauses": [
+      "II.4"
+    ],
+    "expected_keywords": [
+      "Robotic surgeries",
+      "2,50,000"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 10,
+        "clause": null,
+        "anchor": "5,00,000/- | 2,50,000/- | 2,00,000/-",
+        "source_clause": "II.4"
+      }
+    ]
+  },
+  {
+    "id": "st-02",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "exact_sub_limit",
+    "question": "For a Rs. 7.5 lakh sum insured, what outpatient dental and ophthalmic limit applies to each block of three continuous years?",
+    "expected_pages": [
+      16
+    ],
+    "expected_clauses": [
+      "II.17"
+    ],
+    "expected_keywords": [
+      "5,000",
+      "3 continuous years"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 16,
+        "clause": null,
+        "anchor": "5,00,000/- and 7,50,000/- | 5,000/-",
+        "source_clause": "II.17"
+      }
+    ]
+  },
+  {
+    "id": "st-03",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "exact_clause",
+    "question": "Under Excl03, is an ordinary illness claim in the first 30 days of a first policy excluded if there is no accident or prior continuous coverage?",
+    "expected_pages": [
+      32
+    ],
+    "expected_clauses": [
+      "Excl 03"
+    ],
+    "expected_keywords": [
+      "30 days",
+      "accident"
+    ],
+    "expected_verdict": "Excluded",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 32,
+        "clause": "Excl 03",
+        "anchor": "first policy commencement date"
+      }
+    ]
+  },
+  {
+    "id": "st-04",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "semantic",
+    "question": "If my doctor has me treated where I live instead of being admitted, does a stay lasting exactly three days meet the duration rule?",
+    "expected_pages": [
+      12
+    ],
+    "expected_clauses": [
+      "II.11"
+    ],
+    "expected_keywords": [
+      "Domiciliary Hospitalization",
+      "exceeding three days"
+    ],
+    "expected_verdict": "Excluded",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 12,
+        "clause": null,
+        "anchor": "for a period exceeding three days",
+        "source_clause": "II.11"
+      }
+    ]
+  },
+  {
+    "id": "st-05",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "semantic",
+    "question": "I needed tests in the weeks leading up to an admission that the insurer accepted. How far back will it consider related expenses?",
+    "expected_pages": [
+      11
+    ],
+    "expected_clauses": [
+      "II.5"
+    ],
+    "expected_keywords": [
+      "60 days",
+      "admissible hospitalization claim"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 11,
+        "clause": null,
+        "anchor": "exceeding 60 days prior to the date",
+        "source_clause": "II.5"
+      }
+    ]
+  },
+  {
+    "id": "st-06",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "compound",
+    "question": "What is the recommended after-discharge expense window, and how much can an eligible air ambulance claim pay per admission and per policy period?",
+    "expected_pages": [
+      11
+    ],
+    "expected_clauses": [
+      "II.6",
+      "II.8"
+    ],
+    "expected_keywords": [
+      "90 days",
+      "2,50,000 per hospitalization",
+      "5,00,000 per policy period"
+    ],
+    "expected_verdict": "Conditionally Covered",
+    "should_abstain": false,
+    "evidence_targets": [
+      {
+        "page": 11,
+        "clause": null,
+        "anchor": "expenses incurred for a period up to 90",
+        "source_clause": "II.6"
+      },
+      {
+        "page": 11,
+        "clause": null,
+        "anchor": "ambulance service up to Rs.2,50,000/-",
+        "source_clause": "II.8"
+      }
+    ]
+  },
+  {
+    "id": "st-07",
+    "pdf_filename": "star_comprehensive.pdf",
+    "category": "unanswerable",
+    "question": "Which pharmacy near my house currently has my prescription in stock and how much will it charge today?",
+    "expected_pages": [],
+    "expected_clauses": [],
+    "expected_keywords": [],
+    "expected_verdict": "Not Specified",
+    "should_abstain": true,
+    "evidence_targets": []
+  }
+]

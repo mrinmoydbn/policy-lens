@@ -1,6 +1,25 @@
 # policy-lens
 
-policy-lens indexes Indian health insurance policy PDFs and answers questions with citations. Milestone 3 adds a Streamlit audit workspace for policy management, verified clause citations, retrieval comparison, and SQLite query history and telemetry.
+policy-lens indexes Indian health insurance policy PDFs and answers questions with verified citations. The Streamlit workspace manages policies, displays audit results, and exposes retrieval scores and SQLite query history. Milestone 4 benchmarks all four retrieval modes on 30 questions drawn from the four supplied policies.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    PDF["Policy PDF"] --> Ingest["PyMuPDF text and pdfplumber tables"]
+    Ingest --> Sparse["BM25"]
+    Ingest --> Dense["FastEmbed cosine search"]
+    Sparse --> Fuse["Reciprocal rank fusion"]
+    Dense --> Fuse
+    Fuse --> Rank["FlashRank reranking"]
+    Rank --> Generate["Gemini structured answer"]
+    Generate --> Verify["Python citation verifier"]
+    Verify --> History["SQLite audit and telemetry"]
+    History --> API["FastAPI"]
+    API --> UI["Streamlit"]
+```
+
+The default API audit uses the full path shown. The retrieval settings can return either individual ranking or stop at reciprocal rank fusion before supplying evidence for generation.
 
 ## Windows setup
 
@@ -81,3 +100,42 @@ Set `FASTEMBED_MODEL` in `.env` to select another FastEmbed model. The `--embedd
 - The CLI reuses indexes under `storage/indexes/<configuration>/<doc_id>/index.npz` based on PDF contents, embedding provider and model, and ingestion settings. Pass `--rebuild` to replace a cached index or `--storage` to select another root. Loading rebuilds BM25 from the stored chunks and restores the vectors without re-embedding passages. A query still needs its own vector.
 - `bm25_only` searches insurance tokens, including exclusion codes and amounts. `vector_only` uses cosine similarity. `hybrid_rrf` fuses the two lists with one-based ranks and `k=60`. `hybrid_rerank` scores the fused candidates with FlashRank or the lexical fallback. Use `--candidate-k` to change the depth of the trace and reranking pool.
 - The offline tests use controlled dense vectors to demonstrate complementary retrieval and check score math, stable ties, persistence, and PDF metadata. Those fixtures measure pipeline behavior on known examples.
+
+## Evaluation benchmark
+
+Run the benchmark from the repository root in PowerShell. The retrieval run uses the local BGE small model and FlashRank TinyBERT with five final results, a 20-chunk candidate pool, and RRF `k=60`. The first run may fetch model weights. It uses zero Gemini calls and writes [the benchmark report](eval/results.md).
+
+```powershell
+.\.venv\Scripts\python.exe eval/run_eval.py --retrieval-only
+```
+
+All modes process the same 30 questions. Hit Rate, Recall, and MRR average over the 25 answerable questions. A hit requires a labeled PDF page, the indexed clause when available, and an evidence anchor. Recall measures the fraction of distinct labeled evidence targets per question. MRR measures the first relevant rank. The five unanswerable questions contribute to mean retrieval latency and to QA abstention scoring. Times are from one warm local run and include scoring and ranking by the retriever. Ingestion, model warm-up, and benchmark reporting are outside that measurement.
+
+| Mode | Scored / run | Hit Rate@5 | Recall@5 | MRR@5 | Avg retrieval (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bm25_only` | 25 / 30 | 76.0% | 67.3% | 0.601 | 2.75 |
+| `vector_only` | 25 / 30 | 88.0% | 80.0% | 0.673 | 13.55 |
+| `hybrid_rrf` | 25 / 30 | 84.0% | 79.3% | 0.738 | 16.20 |
+| `hybrid_rerank` | 25 / 30 | 80.0% | 73.3% | 0.730 | 100.32 |
+
+Use the dry run to exercise the complete benchmark offline with hashing, lexical reranking, the mock generator, and the real citation verifier. The mock always abstains, so this run checks metric wiring.
+
+```powershell
+.\.venv\Scripts\python.exe eval/run_eval.py --dry-run --output .\storage\eval-dry-run.md
+```
+
+For live QA, set `GEMINI_API_KEY` in `.env` or the PowerShell environment. The QA run uses only the hybrid-reranked evidence for generation. It waits between Gemini requests and retries HTTP 429 with bounded attempts, honoring structured retry delays. Adjust the pacing to your project quota. Pass `--output` to keep the QA report alongside the retrieval snapshot.
+
+```powershell
+.\.venv\Scripts\python.exe eval/run_eval.py --with-qa --delay 5.0
+```
+
+Verdict and abstention accuracy compare exact labels. The citation rate measures the proportion of proposed quotes that pass verification. The report also shows estimated cost per 1,000 queries using configured model prices. Cost and timing measurements come from successfully completed runs.
+
+### Failure Analysis & Engineering Trade-offs
+
+- **Missing evidence across a page break.** New India Mediclaim `nm-04` missed in all four modes. The Excl 02 introduction on PDF page 15 ranks highly, while the cataract list item and its 24-month heading are on page 16. Linking neighboring chunks from the same clause would make both pieces available for retrieval.
+- **Compound queries dilute lexical matches.** In `nm-07`, BM25 found the standard cataract clause and ranked ICU definitions above the page 9 table containing the two daily caps. Vector-only retrieved all three targets. Decomposing compound questions would give each requirement its own candidate list.
+- **Fusion and reranking change which evidence survives.** Vector-only led on Hit Rate@5 and Recall@5, while RRF led on MRR@5. FlashRank added CPU work and reduced top-five recall on this dataset. Trace inspection can distinguish failures in candidate selection from changes introduced by the reranker.
+- **Table chunks preserve row and column relationships.** Page 10 in the Star PDF contains separate tables with the same sum-insured rows. Keeping the headers beside the values preserves which cap belongs to each treatment. Large grids put pressure on the models' input windows, and row-level indexing with repeated headers is an alternative to test.
+- **Local embeddings reserve quota for QA.** FastEmbed's local inference removes embedding requests and their network round trips from the default pipeline. Gemini still generates the structured answer from retrieved passages. Python verifies the returned quote and supplies its indexed metadata. Quote verification establishes text provenance. Verdict correctness and coverage of every requested detail require separate evaluation.
