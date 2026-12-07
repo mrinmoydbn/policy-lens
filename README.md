@@ -1,6 +1,6 @@
 # policy-lens
 
-policy-lens indexes Indian health insurance policy PDFs and answers questions with citations. Milestone 2 adds a FastAPI backend, deterministic quote verification, and SQLite audit history to the four retrieval modes from Milestone 1.
+policy-lens indexes Indian health insurance policy PDFs and answers questions with citations. Milestone 3 adds a Streamlit audit workspace for policy management, verified clause citations, retrieval comparison, and SQLite query history and telemetry.
 
 ## Windows setup
 
@@ -12,7 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\pytest.exe -v
 ```
 
-The dependency install uses wheels for third-party packages. Tests generate their own PDFs and use local or stub embeddings and rerankers. They require neither a Gemini key nor a model download.
+The dependency install uses wheels for third-party packages. Tests generate their own PDFs and use local or stub models. Streamlit smoke tests run in process with a stub API. The suite runs offline without a browser, a Gemini key, or model downloads.
 
 ## Run the API
 
@@ -43,6 +43,21 @@ curl.exe -F "file=@data/policies/hdfc_optima_secure.pdf" http://127.0.0.1:8000/p
 The verifier checks each chunk ID against the final retrieval results and checks its quote as a contiguous excerpt after case and whitespace normalization. It takes page and clause metadata from the indexed chunk, drops unsupported citations, and abstains when no citation can be verified. Quote verification establishes that the cited text exists. Review that text to judge whether it supports the model's interpretation.
 
 The API stores reports and telemetry in `storage/policy_lens.db` and the uploaded PDF and index in `storage/policies/<doc_id>/`. Set `POLICY_LENS_STORAGE` to use another storage root. Run one server worker per storage root. Prices are estimates based on the generator's per-model pricing map, configurable through `GeminiAnswerGenerator(pricing=...)`. Unpriced models report zero estimated cost.
+
+## Run the Streamlit audit workspace
+
+Keep FastAPI running in the first PowerShell window. From the repository root in a second window, run the following command and open [the audit workspace](http://127.0.0.1:8501).
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run .\src\policy_lens\ui.py --server.address 127.0.0.1 --server.port 8501
+```
+
+Streamlit connects to `http://127.0.0.1:8000` by default. Set `$env:POLICY_LENS_API_URL` in the Streamlit window before launching if FastAPI uses a different address. Configure `GEMINI_API_KEY` on the API side for answer generation.
+
+- Upload a searchable PDF up to 20 MiB or select an indexed policy from the sidebar. Review its page, chunk, and table counts there.
+- Choose a sample question or enter your own. New audits default to `hybrid_rerank` and five results. The sidebar also offers `hybrid_rrf`, `vector_only`, and `bm25_only`, with a result limit of 1 to 20.
+- Expand a verified citation to inspect the surrounding indexed text. In **Retrieval Breakdown**, compare scores and ranks across the stages used by the selected mode. Include the full candidate pool to see clauses that fell outside the final results.
+- In **Query Telemetry & History**, inspect timing, token usage, and estimated cost. Select a history row to reopen its saved report, including citations and retrieval details. Opening history uses the stored result and works after its policy is deleted.
 
 ## Query a policy from the CLI
 
