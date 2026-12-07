@@ -1,0 +1,38 @@
+# policy-lens
+
+Milestone 1 indexes Indian health insurance policy PDFs and compares four retrieval modes. Results carry one-based page numbers, section titles, clause IDs where present, and per-stage scores and timings.
+
+## Windows setup
+
+From the repository root in PowerShell, use 64-bit Python 3.11 or later.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\pytest.exe -v
+```
+
+The dependency install uses wheels for third-party packages. Tests generate their own PDFs and use local or stub embeddings and rerankers. They require neither a Gemini key nor a model download.
+
+## Query a policy
+
+This command runs all four modes with local FastEmbed embeddings. On first use, FastEmbed downloads `BAAI/bge-small-en-v1.5` to `storage/fastembed/` and FlashRank downloads TinyBERT to `storage/flashrank/`. Embedding inference runs on the CPU and uses zero Gemini API quota.
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\ingest_and_query.py .\data\policies\hdfc_optima_secure.pdf "Excl 01" --top-k 3
+```
+
+Use hashing and the lexical reranker for a smoke run that works without any downloaded weights. This query targets the cataract limit table in the supplied New India Mediclaim policy.
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\ingest_and_query.py .\data\policies\new_india_mediclaim.pdf "cataract limit 80000" --embedding hashing --reranker lexical --top-k 2
+```
+
+Set `FASTEMBED_MODEL` in `.env` to select another FastEmbed model. The `--embedding` flag overrides `EMBEDDING_PROVIDER`, which defaults to `fastembed`. To opt into Gemini, set `GEMINI_API_KEY` in `.env` and pass `--embedding gemini`. Gemini receives passages and queries, paces embedding items at 80 per minute per provider instance, and honors structured retry delays.
+
+## Index and retrieval
+
+- PyMuPDF extracts text. pdfplumber converts detected grid tables to intact Markdown chunks. Long text clauses split at 1,600 characters with 15% overlap to leave room in BGE's 512-token window. Token counts vary with the text, and intact tables can exceed the model window. Ingestion needs a searchable text layer and uses layout heuristics for headings, margins, and table detection.
+- The CLI reuses indexes under `storage/indexes/<configuration>/<doc_id>/index.npz` based on PDF contents, embedding provider and model, and ingestion settings. Pass `--rebuild` to replace a cached index or `--storage` to select another root. Loading rebuilds BM25 from the stored chunks and restores the vectors without re-embedding passages. A query still needs its own vector.
+- `bm25_only` searches insurance tokens, including exclusion codes and amounts. `vector_only` uses cosine similarity. `hybrid_rrf` fuses the two lists with one-based ranks and `k=60`. `hybrid_rerank` scores the fused candidates with FlashRank or the lexical fallback. Use `--candidate-k` to change the depth of the trace and reranking pool.
+- The offline tests use controlled dense vectors to demonstrate complementary retrieval and check score math, stable ties, persistence, and PDF metadata. Those fixtures measure pipeline behavior on known examples.

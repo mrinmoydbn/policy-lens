@@ -1,0 +1,5 @@
+--only-binary=:all:
+-e .
+fastembed>=0.7,<1
+pytest>=8.4,<10
+reportlab>=4.4,<5
