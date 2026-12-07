@@ -1,5 +1,9 @@
 --only-binary=:all:
 -e .
 fastembed>=0.7,<1
+fastapi>=0.115,<1
+httpx>=0.28.1,<1
+python-multipart>=0.0.20,<1
 pytest>=8.4,<10
 reportlab>=4.4,<5
+uvicorn>=0.34,<1

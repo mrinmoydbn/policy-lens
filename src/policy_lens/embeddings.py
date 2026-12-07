@@ -45,18 +45,20 @@ class FastEmbedProvider:
         self.model = model or os.getenv("FASTEMBED_MODEL") or DEFAULT_FASTEMBED_MODEL
         self.cache_dir = cache_dir
         self._embedder: TextEmbedding | None = None
+        self._init_lock = Lock()
 
     @property
     def identifier(self) -> str:
         return f"fastembed:{self.model}"
 
     def _get_embedder(self) -> "TextEmbedding":
-        if self._embedder is None:
-            from fastembed import TextEmbedding
+        with self._init_lock:
+            if self._embedder is None:
+                from fastembed import TextEmbedding
 
-            options = {"cache_dir": str(self.cache_dir)} if self.cache_dir is not None else {}
-            self._embedder = TextEmbedding(model_name=self.model, **options)
-        return self._embedder
+                options = {"cache_dir": str(self.cache_dir)} if self.cache_dir is not None else {}
+                self._embedder = TextEmbedding(model_name=self.model, **options)
+            return self._embedder
 
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingMatrix:
         if not texts:

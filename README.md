@@ -1,6 +1,6 @@
 # policy-lens
 
-Milestone 1 indexes Indian health insurance policy PDFs and compares four retrieval modes. Results carry one-based page numbers, section titles, clause IDs where present, and per-stage scores and timings.
+policy-lens indexes Indian health insurance policy PDFs and answers questions with citations. Milestone 2 adds a FastAPI backend, deterministic quote verification, and SQLite audit history to the four retrieval modes from Milestone 1.
 
 ## Windows setup
 
@@ -14,7 +14,37 @@ python -m venv .venv
 
 The dependency install uses wheels for third-party packages. Tests generate their own PDFs and use local or stub embeddings and rerankers. They require neither a Gemini key nor a model download.
 
-## Query a policy
+## Run the API
+
+Copy `.env.example` to `.env` if you need a local configuration file. Set `GEMINI_API_KEY` and optionally `GEMINI_MODEL` to generate answers. Start the backend from the repository root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn policy_lens.api:app --host 127.0.0.1 --port 8000
+```
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) to try the API. FastEmbed and FlashRank are the defaults. With this configuration, ingestion and retrieval use zero Gemini API quota. Gemini receives the question and the final retrieved excerpts only when there is evidence to generate an answer. The first use of each local model can download its weights. Set `EMBEDDING_PROVIDER=gemini` to explicitly use Gemini for embeddings, or `EMBEDDING_PROVIDER=hashing` for deterministic local embeddings.
+
+| Method and route | Behavior |
+| --- | --- |
+| `GET /health` | Report the configured generator model, embedding provider, and indexed policy count. |
+| `GET /policies` | List registered policies. |
+| `POST /policies/ingest` | Upload a searchable PDF in the multipart `file` field, up to 20 MiB. A matching upload reuses the registered index. |
+| `DELETE /policies/{doc_id}` | Remove the PDF, index, and policy registry entry. Existing audits remain in history. |
+| `POST /query` | Accept `doc_id`, `question`, optional `retrieval_mode` (default `hybrid_rerank`), and optional `top_k` (default 5, maximum 20). Return the verified audit and its `X-Query-Id`. |
+| `GET /history?limit=20` | Read recent reports and telemetry, newest first. |
+| `DELETE /history/{query_id}` | Remove a stored audit report. |
+
+For example, upload a policy with `curl.exe` from another PowerShell window and use the returned `doc_id` in a query through Swagger.
+
+```powershell
+curl.exe -F "file=@data/policies/hdfc_optima_secure.pdf" http://127.0.0.1:8000/policies/ingest
+```
+
+The verifier checks each chunk ID against the final retrieval results and checks its quote as a contiguous excerpt after case and whitespace normalization. It takes page and clause metadata from the indexed chunk, drops unsupported citations, and abstains when no citation can be verified. Quote verification establishes that the cited text exists. Review that text to judge whether it supports the model's interpretation.
+
+The API stores reports and telemetry in `storage/policy_lens.db` and the uploaded PDF and index in `storage/policies/<doc_id>/`. Set `POLICY_LENS_STORAGE` to use another storage root. Run one server worker per storage root. Prices are estimates based on the generator's per-model pricing map, configurable through `GeminiAnswerGenerator(pricing=...)`. Unpriced models report zero estimated cost.
+
+## Query a policy from the CLI
 
 This command runs all four modes with local FastEmbed embeddings. On first use, FastEmbed downloads `BAAI/bge-small-en-v1.5` to `storage/fastembed/` and FlashRank downloads TinyBERT to `storage/flashrank/`. Embedding inference runs on the CPU and uses zero Gemini API quota.
 

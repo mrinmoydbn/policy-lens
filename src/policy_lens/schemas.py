@@ -1,5 +1,6 @@
 """Validated data shared by ingestion, indexing, and retrieval."""
 
+from enum import StrEnum
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -42,3 +43,51 @@ class RetrievalDebugTrace(StrictModel):
     fused_top_k: list[RetrievedChunk] = Field(default_factory=list)
     reranked_top_k: list[RetrievedChunk] = Field(default_factory=list)
     stage_latencies_ms: dict[str, float] = Field(default_factory=dict)
+
+
+class VerdictType(StrEnum):
+    COVERED = "Covered"
+    CONDITIONALLY_COVERED = "Conditionally Covered"
+    EXCLUDED = "Excluded"
+    NOT_SPECIFIED = "Not Specified"
+
+
+class Citation(StrictModel):
+    chunk_id: str
+    page_number: int
+    clause_id: str | None
+    quote: str
+    verified: bool = False
+
+
+class PolicyAnswer(StrictModel):
+    verdict: VerdictType
+    answer: str
+    key_limits_or_conditions: list[str]
+    waiting_period: str | None
+    citations: list[Citation]
+    abstained: bool
+    unverified_citations_dropped: int = 0
+
+
+class QueryTelemetry(StrictModel):
+    retrieval_ms: float
+    rerank_ms: float
+    generation_ms: float
+    total_ms: float
+    prompt_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    model_name: str
+
+
+class AuditQueryResponse(StrictModel):
+    query_id: str
+    doc_id: str
+    policy_name: str
+    question: str
+    retrieval_mode: str
+    answer: PolicyAnswer
+    retrieved_chunks: list[RetrievedChunk]
+    debug_trace: RetrievalDebugTrace
+    telemetry: QueryTelemetry

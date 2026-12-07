@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 from typing import Protocol
 
@@ -29,14 +30,16 @@ class FlashRankReranker:
     def __init__(self, cache_dir: Path = Path("storage/flashrank")) -> None:
         self.cache_dir = cache_dir
         self._ranker = None
+        self._init_lock = Lock()
 
     def score(self, query: str, candidates: Sequence[RetrievedChunk]) -> Mapping[str, float]:
         from flashrank import Ranker, RerankRequest
 
-        if self._ranker is None:
-            self._ranker = Ranker(
-                model_name="ms-marco-TinyBERT-L-2-v2", cache_dir=str(self.cache_dir), max_length=512
-            )
+        with self._init_lock:
+            if self._ranker is None:
+                self._ranker = Ranker(
+                    model_name="ms-marco-TinyBERT-L-2-v2", cache_dir=str(self.cache_dir), max_length=512
+                )
         passages = [
             {
                 "id": item.chunk.chunk_id,
