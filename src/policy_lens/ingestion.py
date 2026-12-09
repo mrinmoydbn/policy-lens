@@ -144,10 +144,12 @@ def ingest_pdf(
     doc_id = pdf_document_id(path)
     name = policy_name if policy_name is not None else path.stem.replace("_", " ")
     with fitz.open(path) as pdf, pdfplumber.open(path) as table_pdf:
-        pages = [
-            (page.rect.height, _read_page(page, table_page))
-            for page, table_page in zip(pdf, table_pdf.pages, strict=True)
-        ]
+        pages = []
+        for page, table_page in zip(pdf, table_pdf.pages, strict=True):
+            try:
+                pages.append((page.rect.height, _read_page(page, table_page)))
+            finally:
+                table_page.close()
 
     margins: Counter[tuple[str, str]] = Counter()
     for height, items in pages:

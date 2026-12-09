@@ -65,18 +65,24 @@ The API stores reports and telemetry in `storage/policy_lens.db` and the uploade
 
 ## Run the Streamlit audit workspace
 
-Keep FastAPI running in the first PowerShell window. From the repository root in a second window, run the following command and open [the audit workspace](http://127.0.0.1:8501).
+From the repository root, run the following command and open the [audit workspace](http://127.0.0.1:8501). Streamlit reuses a healthy FastAPI service at `http://127.0.0.1:8000` or starts one in the same process. Set `$env:POLICY_LENS_API_URL` to connect to a backend at a different address.
 
 ```powershell
 .\.venv\Scripts\python.exe -m streamlit run .\src\policy_lens\ui.py --server.address 127.0.0.1 --server.port 8501
 ```
 
-Streamlit connects to `http://127.0.0.1:8000` by default. Set `$env:POLICY_LENS_API_URL` in the Streamlit window before launching if FastAPI uses a different address. Configure `GEMINI_API_KEY` on the API side for answer generation.
+Standalone mode indexes the four committed PDFs on first startup and reuses them under `storage/streamlit/` (or `<POLICY_LENS_STORAGE>/streamlit/`). It uses hashing embeddings and a lexical reranker, with no model downloads. The shared library is read-only and custom audits stay in the current Streamlit session.
 
-- Upload a searchable PDF up to 20 MiB or select an indexed policy from the sidebar. Review its page, chunk, and table counts there.
-- Choose a sample question or enter your own. New audits default to `hybrid_rerank` and five results. The sidebar also offers `hybrid_rrf`, `vector_only`, and `bm25_only`, with a result limit of 1 to 20.
+- Click a **Demo Policy Question** to audit New India Mediclaim using BM25 and the citation verifier. The three questions show a sub-limit, a multi-clause deduction rule, and an abstention for personal claim status. Demo answers use zero Gemini tokens.
+- For a custom question in standalone mode, configure `GEMINI_API_KEY` in your local `.env` or submit a password-field key with **Run live audit**. Saving a server key enables live custom answers for everyone who can access the app. The sidebar key is used for one request and clears on submission.
+- Run FastAPI separately for PDF uploads, deletion, and saved history. Upload a searchable PDF up to 20 MiB or select an indexed policy from the sidebar. Configure `GEMINI_API_KEY` on that backend for live answers.
+- Custom audits default to `hybrid_rerank` and five results. The sidebar also offers `hybrid_rrf`, `vector_only`, and `bm25_only`, with a result limit of 1 to 20.
 - Expand a verified citation to inspect the surrounding indexed text. In **Retrieval Breakdown**, compare scores and ranks across the stages used by the selected mode. Include the full candidate pool to see clauses that fell outside the final results.
 - In **Query Telemetry & History**, inspect timing, token usage, and estimated cost. Select a history row to reopen its saved report, including citations and retrieval details. Opening history uses the stored result and works after its policy is deleted.
+
+### Deploy to Streamlit Community Cloud
+
+Set **Main file path** to `src/policy_lens/ui.py` and select **Python 3.12** in Advanced settings. Leave Secrets empty for the public demo. Community Cloud uses the root `requirements.txt`, which installs the project and its dependencies from `pyproject.toml`. The app uses Python's built-in SQLite and requires no additional Debian packages.
 
 ## Query a policy from the CLI
 

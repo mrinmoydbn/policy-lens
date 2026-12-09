@@ -3,22 +3,23 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path, PureWindowsPath
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 from threading import Lock
 from time import perf_counter
 from typing import Annotated, Literal
-from uuid import uuid4
 from zipfile import BadZipFile
 
 import httpx
 import pymupdf as fitz
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import FastAPI, File, Header, HTTPException, Query, Response, UploadFile, status
 from fastapi import Path as RoutePath
 from google.genai.errors import APIError
 from pdfminer.pdfexceptions import PDFException
 from pydantic import Field, StringConstraints
 
+from .audit import run_audit
 from .embeddings import EmbeddingProvider, FastEmbedProvider, GeminiEmbeddingProvider, HashingEmbeddingProvider
 from .indexing import HybridIndex
 from .ingestion import ingest_pdf, pdf_document_id
@@ -26,12 +27,10 @@ from .qa import (
     AnswerGenerator,
     GeminiAnswerGenerator,
     GenerationFailed,
-    GenerationResult,
     GeneratorNotConfigured,
-    verify_citations,
 )
 from .retrieval import FlashRankReranker, HybridRetriever, Reranker, RetrievalMode
-from .schemas import AuditQueryResponse, PolicyChunk, QueryTelemetry, StrictModel
+from .schemas import AuditQueryResponse, PolicyChunk, StrictModel
 from .storage import HistoryEntry, PolicyRecord, SQLiteStore, utc_timestamp
 
 
@@ -103,6 +102,7 @@ def create_app(
     reranker: Reranker | None = None,
     generator: AnswerGenerator | None = None,
     max_upload_bytes: int = _MAX_UPLOAD_BYTES,
+    bundled_policies: tuple[Path, ...] = (),
 ) -> FastAPI:
     load_dotenv()
     if max_upload_bytes < 1:
@@ -121,6 +121,21 @@ def create_app(
     async def lifespan(_: FastAPI):
         store.initialize()
         policies_dir.mkdir(parents=True, exist_ok=True)
+        for source in bundled_policies:
+            doc_id = pdf_document_id(source)
+            existing = store.get_policy(doc_id)
+            if existing is not None:
+                destination = policies_dir / doc_id
+                if existing.embedding_provider == provider.identifier and all(
+                    (destination / name).is_file() for name in ("index.npz", "policy.pdf")
+                ):
+                    continue
+                store.delete_policy(doc_id)
+            with TemporaryDirectory(prefix=".bundled-", dir=policies_dir) as directory:
+                stage = Path(directory)
+                pdf_path = stage / source.name
+                copyfile(source, pdf_path)
+                register_pdf(pdf_path, source.name, stage)
         yield
 
     api = FastAPI(title="policy-lens", version="0.2.0", lifespan=lifespan)
@@ -134,59 +149,70 @@ def create_app(
         )
 
     @api.get("/policies")
-    def list_policies() -> list[PolicyRecord]:
+    def list_policies(response: Response) -> list[PolicyRecord]:
+        if bundled_policies:
+            response.headers["X-Policy-Lens-Workspace"] = "bundled"
         return store.list_policies()
+
+    def register_pdf(upload_path: Path, filename: str, stage: Path) -> tuple[PolicyRecord, bool]:
+        policy_name = PureWindowsPath(filename).stem.replace("_", " ").strip() or "Policy"
+        doc_id = pdf_document_id(upload_path)
+        destination = policies_dir / doc_id
+
+        with artifact_lock:
+            existing = store.get_policy(doc_id)
+            if existing is not None:
+                if existing.embedding_provider != provider.identifier or not (
+                    (destination / "index.npz").is_file() and (destination / "policy.pdf").is_file()
+                ):
+                    raise HTTPException(409, "Delete the existing policy before re-ingesting this PDF.")
+                return existing, False
+
+            chunks, page_count = _parse_pdf(upload_path, policy_name)
+            try:
+                index = HybridIndex.build(chunks, provider)
+            except (APIError, httpx.TransportError) as error:
+                raise HTTPException(502, "The embedding provider could not index the PDF.") from error
+            index_path = index.save(stage)
+            upload_path.rename(index_path.parent / "policy.pdf")
+            record = PolicyRecord(
+                doc_id=doc_id,
+                policy_name=policy_name,
+                filename=filename,
+                page_count=page_count,
+                chunk_count=len(chunks),
+                table_count=sum(chunk.chunk_type == "table" for chunk in chunks),
+                embedding_provider=provider.identifier,
+                created_at_utc=utc_timestamp(),
+            )
+            if destination.exists():
+                destination.rename(stage / "unregistered")
+            index_path.parent.rename(destination)
+            try:
+                store.add_policy(record)
+            except Exception:
+                destination.rename(index_path.parent)
+                raise
+            return record, True
 
     @api.post("/policies/ingest", status_code=status.HTTP_201_CREATED)
     def ingest_policy(file: Annotated[UploadFile, File()], response: Response) -> PolicyRecord:
+        if bundled_policies:
+            raise HTTPException(403, "The bundled policy library is read-only.")
         filename = PureWindowsPath(file.filename or "policy.pdf").name or "policy.pdf"
-        policy_name = PureWindowsPath(filename).stem.replace("_", " ").strip() or "Policy"
         with TemporaryDirectory(prefix=".upload-", dir=policies_dir) as directory:
             stage = Path(directory)
             upload_path = stage / "upload.pdf"
             _save_pdf(file, upload_path, max_upload_bytes)
-            doc_id = pdf_document_id(upload_path)
-            destination = policies_dir / doc_id
-
-            with artifact_lock:
-                existing = store.get_policy(doc_id)
-                if existing is not None:
-                    if existing.embedding_provider != provider.identifier or not (
-                        (destination / "index.npz").is_file() and (destination / "policy.pdf").is_file()
-                    ):
-                        raise HTTPException(409, "Delete the existing policy before re-ingesting this PDF.")
-                    response.status_code = status.HTTP_200_OK
-                    return existing
-
-                chunks, page_count = _parse_pdf(upload_path, policy_name)
-                try:
-                    index = HybridIndex.build(chunks, provider)
-                except (APIError, httpx.TransportError) as error:
-                    raise HTTPException(502, "The embedding provider could not index the PDF.") from error
-                index_path = index.save(stage)
-                upload_path.rename(index_path.parent / "policy.pdf")
-                record = PolicyRecord(
-                    doc_id=doc_id,
-                    policy_name=policy_name,
-                    filename=filename,
-                    page_count=page_count,
-                    chunk_count=len(chunks),
-                    table_count=sum(chunk.chunk_type == "table" for chunk in chunks),
-                    embedding_provider=provider.identifier,
-                    created_at_utc=utc_timestamp(),
-                )
-                if destination.exists():
-                    destination.rename(stage / "unregistered")
-                index_path.parent.rename(destination)
-                try:
-                    store.add_policy(record)
-                except Exception:
-                    destination.rename(index_path.parent)
-                    raise
-                return record
+            record, created = register_pdf(upload_path, filename, stage)
+        if not created:
+            response.status_code = status.HTTP_200_OK
+        return record
 
     @api.delete("/policies/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_policy(doc_id: Annotated[str, RoutePath(pattern=_DOC_ID_PATTERN)]) -> Response:
+        if bundled_policies:
+            raise HTTPException(403, "The bundled policy library is read-only.")
         with artifact_lock, TemporaryDirectory(prefix=".delete-", dir=policies_dir) as directory:
             if store.get_policy(doc_id) is None:
                 raise HTTPException(404, "Policy not found.")
@@ -203,7 +229,11 @@ def create_app(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @api.post("/query")
-    def query(request: QueryRequest, response: Response) -> AuditQueryResponse:
+    def query(
+        request: QueryRequest,
+        response: Response,
+        x_gemini_api_key: Annotated[str | None, Header()] = None,
+    ) -> AuditQueryResponse:
         started = perf_counter()
         with artifact_lock:
             policy = store.get_policy(request.doc_id)
@@ -216,63 +246,43 @@ def create_app(
         if request.retrieval_mode != RetrievalMode.BM25_ONLY and index.embedding_identifier != provider.identifier:
             raise HTTPException(409, "Policy uses another embedding provider. Switch providers or re-ingest.")
 
-        retrieval_started = perf_counter()
+        active_generator = answer_generator
+        if bundled_policies and x_gemini_api_key and not os.getenv("GEMINI_API_KEY"):
+            active_generator = GeminiAnswerGenerator(api_key=x_gemini_api_key)
         try:
-            hits, trace = HybridRetriever(index, provider, ranker).retrieve(
-                request.question, request.retrieval_mode, top_k=request.top_k
+            report = run_audit(
+                HybridRetriever(index, provider, ranker), active_generator,
+                policy_name=policy.policy_name, question=request.question,
+                mode=request.retrieval_mode, top_k=request.top_k, started=started,
             )
+        except GeneratorNotConfigured as error:
+            raise HTTPException(503, str(error)) from error
+        except GenerationFailed as error:
+            raise HTTPException(502, str(error)) from error
         except (APIError, httpx.TransportError) as error:
             raise HTTPException(502, "The embedding provider could not embed the question.") from error
-        retrieval_elapsed = (perf_counter() - retrieval_started) * 1000
-        rerank_ms = trace.stage_latencies_ms.get("rerank", 0.0)
-
-        generation = GenerationResult()
-        generation_ms = 0.0
-        if hits:
-            generation_started = perf_counter()
-            try:
-                generation = answer_generator.generate(request.question, hits)
-            except GeneratorNotConfigured as error:
-                raise HTTPException(503, str(error)) from error
-            except GenerationFailed as error:
-                raise HTTPException(502, str(error)) from error
-            generation_ms = (perf_counter() - generation_started) * 1000
-        answer = verify_citations(generation.answer, hits)
-        report = AuditQueryResponse(
-            query_id=uuid4().hex,
-            doc_id=policy.doc_id,
-            policy_name=policy.policy_name,
-            question=request.question,
-            retrieval_mode=request.retrieval_mode.value,
-            answer=answer,
-            retrieved_chunks=hits,
-            debug_trace=trace,
-            telemetry=QueryTelemetry(
-                retrieval_ms=max(0.0, retrieval_elapsed - rerank_ms),
-                rerank_ms=rerank_ms,
-                generation_ms=generation_ms,
-                total_ms=(perf_counter() - started) * 1000,
-                prompt_tokens=generation.prompt_tokens,
-                output_tokens=generation.output_tokens,
-                estimated_cost_usd=generation.estimated_cost_usd,
-                model_name=answer_generator.model_name,
-            ),
-        )
-        store.add_query(report)
+        if not bundled_policies:
+            store.add_query(report)
         response.headers["X-Query-Id"] = report.query_id
         return report
 
     @api.get("/history")
     def history(limit: Annotated[int, Query(ge=1, le=100)] = 20) -> list[HistoryEntry]:
-        return store.list_history(limit)
+        return [] if bundled_policies else store.list_history(limit)
 
     @api.delete("/history/{query_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_query(query_id: Annotated[str, RoutePath(pattern=_QUERY_ID_PATTERN)]) -> Response:
-        if not store.delete_query(query_id):
+        if bundled_policies or not store.delete_query(query_id):
             raise HTTPException(404, "Query not found.")
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return api
 
 
-app = create_app()
+def __getattr__(name: str):
+    if name == "app":
+        # Build the default ASGI app only when a caller asks for it.
+        app = create_app()
+        globals()["app"] = app
+        return app
+    raise AttributeError(name)

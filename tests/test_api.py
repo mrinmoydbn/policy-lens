@@ -225,3 +225,52 @@ def test_query_without_evidence_skips_generation(tmp_path, pdf_bytes) -> None:
         assert body["answer"]["verdict"] == "Not Specified"
         assert body["answer"]["abstained"] and body["retrieved_chunks"] == []
         assert body["telemetry"]["generation_ms"] == 0.0
+
+
+def test_bundled_workspace_seeds_policies_and_uses_request_key_once(tmp_path, pdf_bytes, monkeypatch) -> None:
+    from google import genai
+
+    source = tmp_path / "Bundled_Policy.pdf"
+    source.write_bytes(pdf_bytes)
+    keys = []
+
+    def generate_content(*, contents, **_):
+        label, quote = json.loads(contents)["evidence"][0].split("\n", 1)
+        return SimpleNamespace(parsed=None, usage_metadata=None, text=json.dumps({
+            "verdict": "Covered",
+            "answer": "The excerpt describes cataract coverage.",
+            "key_limits_or_conditions": [],
+            "waiting_period": None,
+            "citations": [{"chunk_id": label[1:].split(" | ", 1)[0], "quote": quote}],
+            "abstained": False,
+        }))
+
+    def gemini_client(*, api_key, **_):
+        keys.append(api_key)
+        return SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+
+    monkeypatch.setattr(api, "load_dotenv", lambda: None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(genai, "Client", gemini_client)
+    app = api.create_app(
+        storage_dir=tmp_path / "workspace", embedding_provider=HashingEmbeddingProvider(),
+        reranker=MockReranker(), bundled_policies=(source,),
+    )
+    with TestClient(app) as client:
+        response = client.get("/policies")
+        assert response.headers["X-Policy-Lens-Workspace"] == "bundled"
+        policy, = response.json()
+        assert policy["filename"] == source.name
+        assert upload(client, pdf_bytes).status_code == 403
+        assert client.delete(f"/policies/{policy['doc_id']}").status_code == 403
+        request = {"doc_id": policy["doc_id"], "question": "cataract", "retrieval_mode": "bm25_only"}
+
+        live = client.post("/query", json=request, headers={"X-Gemini-API-Key": "request-only-test-key"})
+        assert live.status_code == 200, live.text
+        assert live.json()["answer"]["citations"][0]["verified"]
+        assert client.post("/query", json=request).status_code == 503
+        assert keys == ["request-only-test-key"]
+        assert client.get("/history").json() == []
+
+    with TestClient(app) as restarted:
+        assert restarted.get("/policies").json() == [policy]

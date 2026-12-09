@@ -1,14 +1,29 @@
-"""Streamlit workspace for the local policy-lens API."""
+"""Streamlit policy workspace with a standalone backend for the bundled corpus."""
 
 import os
+import sys
+import threading
 from datetime import datetime
+from pathlib import Path
+from time import monotonic, sleep
 from typing import TypeVar
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = str(ROOT / "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
 
 import httpx
 import streamlit as st
+from dotenv import load_dotenv
 from pydantic import TypeAdapter, ValidationError
 
-from policy_lens.retrieval import RetrievalMode
+from policy_lens.audit import run_audit
+from policy_lens.demo import DEMO_PDF, DEMO_QUESTIONS, DemoAnswerGenerator
+from policy_lens.embeddings import HashingEmbeddingProvider
+from policy_lens.indexing import HybridIndex
+from policy_lens.ingestion import ingest_pdf, pdf_document_id
+from policy_lens.retrieval import HybridRetriever, LexicalReranker, RetrievalMode
 from policy_lens.schemas import AuditQueryResponse, Citation, PolicyChunk, QueryTelemetry, VerdictType
 from policy_lens.storage import HistoryEntry, PolicyRecord
 
@@ -37,11 +52,81 @@ AUDIT = TypeAdapter(AuditQueryResponse)
 HISTORY = TypeAdapter(list[HistoryEntry])
 AUDIT_TIMEOUT = httpx.Timeout(300.0, connect=5.0)
 MAX_PDF_BYTES = 20 * 1024 * 1024
+DEFAULT_PORT = 8000
+DEFAULT_API_URL = f"http://127.0.0.1:{DEFAULT_PORT}"
+CORPUS = ROOT / "data" / "policies"
 T = TypeVar("T")
 
 
 class PolicyAPIError(Exception):
     """An API error safe to display in the workspace."""
+
+
+def _healthy(api_url: str, timeout: float = 1.0) -> bool:
+    try:
+        return httpx.get(
+            f"{api_url}/health", timeout=timeout, trust_env=api_url != DEFAULT_API_URL,
+        ).is_success
+    except httpx.RequestError:
+        return False
+
+
+def _embedded_storage() -> Path:
+    return ROOT / (os.getenv("POLICY_LENS_STORAGE") or "storage") / "streamlit"
+
+
+@st.cache_resource(show_spinner=False)
+def _start_embedded_backend() -> threading.Thread:
+    import uvicorn
+
+    from policy_lens.api import create_app
+
+    storage = _embedded_storage()
+    storage.mkdir(parents=True, exist_ok=True)
+    pdfs = tuple(sorted(CORPUS.glob("*.pdf")))
+    if not pdfs:
+        raise PolicyAPIError("The bundled policy PDFs are missing.")
+    app = create_app(
+        storage_dir=storage,
+        embedding_provider=HashingEmbeddingProvider(),
+        reranker=LexicalReranker(),
+        bundled_policies=pdfs,
+    )
+    config = uvicorn.Config(app, host="127.0.0.1", port=DEFAULT_PORT, log_level="warning", access_log=False)
+    server = uvicorn.Server(config)
+    server.install_signal_handlers = lambda: None
+    thread = threading.Thread(target=server.run, name="policy-lens-backend", daemon=True)
+    thread.start()
+    return thread
+
+
+@st.cache_resource(show_spinner="Starting PolicyLens backend...")
+def _ensure_embedded_backend(api_url: str) -> bool:
+    if _healthy(api_url):
+        return True
+    if api_url != DEFAULT_API_URL:
+        return False
+
+    thread = _start_embedded_backend()
+    deadline = monotonic() + 30.0
+    while thread.is_alive() and (remaining := deadline - monotonic()) > 0:
+        if _healthy(api_url, timeout=min(1.0, remaining)):
+            return True
+        sleep(min(0.25, max(0.0, deadline - monotonic())))
+    if not thread.is_alive():
+        _start_embedded_backend.clear()
+    return False
+
+
+@st.cache_resource(show_spinner="Indexing the demo policy...")
+def _demo_retriever(bundled: bool) -> HybridRetriever:
+    pdf = CORPUS / DEMO_PDF
+    provider = HashingEmbeddingProvider()
+    if bundled:
+        index = HybridIndex.load(_embedded_storage() / "policies" / pdf_document_id(pdf))
+    else:
+        index = HybridIndex.build(ingest_pdf(pdf), provider)
+    return HybridRetriever(index, provider, LexicalReranker())
 
 
 def api_request(client: httpx.Client, method: str, path: str, **kwargs) -> httpx.Response:
@@ -65,7 +150,10 @@ def api_request(client: httpx.Client, method: str, path: str, **kwargs) -> httpx
 
 
 def read_api(client: httpx.Client, method: str, path: str, schema: TypeAdapter[T], **kwargs) -> T:
-    response = api_request(client, method, path, **kwargs)
+    return parse_response(api_request(client, method, path, **kwargs), schema)
+
+
+def parse_response(response: httpx.Response, schema: TypeAdapter[T]) -> T:
     try:
         return schema.validate_json(response.content)
     except ValidationError as error:
@@ -140,12 +228,16 @@ def history_rows(entries: list[HistoryEntry]) -> list[dict[str, str | float]]:
     ]
 
 
-def render_sidebar(client: httpx.Client) -> tuple[PolicyRecord | None, RetrievalMode, int]:
+def render_sidebar(
+    client: httpx.Client, records: list[PolicyRecord], *, bundled: bool,
+) -> tuple[PolicyRecord | None, RetrievalMode, int]:
     active = None
     with st.sidebar:
         st.header("Policies")
-        pdf = st.file_uploader("Upload a searchable PDF", type="pdf", help="Maximum file size is 20 MiB.")
-        if st.button("Index PDF", disabled=pdf is None) and pdf is not None:
+        pdf = None if bundled else st.file_uploader(
+            "Upload a searchable PDF", type="pdf", help="Maximum file size is 20 MiB.",
+        )
+        if not bundled and st.button("Index PDF", disabled=pdf is None) and pdf is not None:
             if pdf.size > MAX_PDF_BYTES:
                 st.error("PDF exceeds the 20 MiB upload size limit.")
             else:
@@ -162,23 +254,19 @@ def render_sidebar(client: httpx.Client) -> tuple[PolicyRecord | None, Retrieval
                     st.session_state.policy_notice = f"Indexed {indexed.policy_name}."
                     st.rerun()
 
-        try:
-            records = read_api(client, "GET", "/policies", POLICIES)
-        except PolicyAPIError as error:
-            st.error(str(error))
-        else:
-            policies = {record.doc_id: record for record in records}
-            if st.session_state.get("policy_id") not in policies:
-                st.session_state.pop("policy_id", None)
-            if policies:
-                active_id = st.selectbox(
-                    "Active policy", list(policies), key="policy_id",
-                    format_func=lambda doc_id: f"{policies[doc_id].policy_name} · {doc_id[:8]}",
-                )
-                active = policies[active_id]
-                st.text(active.filename)
-                st.caption(f"Pages {active.page_count} · Chunks {active.chunk_count} · Tables {active.table_count}")
+        policies = {record.doc_id: record for record in records}
+        if st.session_state.get("policy_id") not in policies:
+            st.session_state.pop("policy_id", None)
+        if policies:
+            active_id = st.selectbox(
+                "Active policy", list(policies), key="policy_id",
+                format_func=lambda doc_id: f"{policies[doc_id].policy_name} · {doc_id[:8]}",
+            )
+            active = policies[active_id]
+            st.text(active.filename)
+            st.caption(f"Pages {active.page_count} · Chunks {active.chunk_count} · Tables {active.table_count}")
 
+            if not bundled:
                 with st.expander("Delete policy"):
                     st.caption("Removes the PDF and index. Saved audits stay in history.")
                     confirmed = st.checkbox("Confirm deletion", key=f"confirm_{active_id}")
@@ -190,8 +278,8 @@ def render_sidebar(client: httpx.Client) -> tuple[PolicyRecord | None, Retrieval
                         else:
                             st.session_state.policy_notice = f"Deleted {active.policy_name}."
                             st.rerun()
-            else:
-                st.caption("No policies indexed yet.")
+        else:
+            st.caption("No policies indexed yet.")
 
         st.divider()
         st.header("Retrieval settings")
@@ -308,22 +396,69 @@ def main() -> None:
     if notice := st.session_state.pop("policy_notice", None):
         st.toast(notice)
 
-    api_url = os.getenv("POLICY_LENS_API_URL") or "http://127.0.0.1:8000"
-    with httpx.Client(base_url=api_url, timeout=httpx.Timeout(10.0, connect=5.0)) as client:
-        active, mode, top_k = render_sidebar(client)
-        question = st.text_input("Policy question", key="audit_question", max_chars=2000).strip()
-        for column, (label, sample) in zip(st.columns(4), SAMPLE_QUESTIONS.items(), strict=True):
-            column.button(label, on_click=set_sample_question, args=(sample,))
+    load_dotenv(ROOT / ".env")
+    api_url = (os.getenv("POLICY_LENS_API_URL") or DEFAULT_API_URL).rstrip("/")
+    try:
+        if not _ensure_embedded_backend(api_url):
+            _ensure_embedded_backend.clear(api_url)
+            raise PolicyAPIError("FastAPI did not respond to the health check. Check the API address and server logs.")
+    except PolicyAPIError as error:
+        st.error(str(error))
+        return
 
+    with httpx.Client(base_url=api_url, timeout=30.0, trust_env=api_url != DEFAULT_API_URL) as client:
+        try:
+            response = api_request(client, "GET", "/policies")
+            records = parse_response(response, POLICIES)
+        except PolicyAPIError as error:
+            st.error(str(error))
+            return
+        bundled = api_url == DEFAULT_API_URL and response.headers.get("X-Policy-Lens-Workspace") == "bundled"
+        active, mode, top_k = render_sidebar(client, records, bundled=bundled)
+
+        st.subheader("Demo Policy Questions")
+        st.caption("Try New India Mediclaim with verified policy excerpts and zero Gemini usage.")
+        for column, demo in zip(st.columns(len(DEMO_QUESTIONS)), DEMO_QUESTIONS, strict=True):
+            if column.button(demo.label, help=demo.question):
+                retriever = _demo_retriever(bundled)
+                st.session_state.audit_report = run_audit(
+                    retriever, DemoAnswerGenerator(demo), policy_name=retriever.index.chunks[0].policy_name,
+                    question=demo.question, mode=RetrievalMode.BM25_ONLY, top_k=5,
+                )
+                st.session_state.pop("history_table", None)
+
+        question = st.text_input("Policy question", key="audit_question", max_chars=2000).strip()
+        if not bundled:
+            for column, (label, sample) in zip(st.columns(4), SAMPLE_QUESTIONS.items(), strict=True):
+                column.button(label, on_click=set_sample_question, args=(sample,))
+
+        ready = active is not None and bool(question)
+        key = ""
+        if bundled and not os.getenv("GEMINI_API_KEY"):
+            st.caption("Run an instant demo above, or enter your question and use a Gemini key in the sidebar.")
+            with st.sidebar, st.form("gemini_key_for_audit", clear_on_submit=True):
+                key = st.text_input(
+                    "Bring Your Own Gemini API Key (optional, for live LLM answers)", type="password",
+                ).strip()
+                submitted = st.form_submit_button("Run live audit", disabled=not ready)
+            run_audit_clicked = submitted and bool(key) and key.isascii() and key.isprintable()
+            if submitted and not run_audit_clicked:
+                st.sidebar.error("Enter a valid Gemini API key to run a live audit.")
+        else:
+            run_audit_clicked = st.button("Run audit", type="primary", disabled=not ready)
         if active is None:
             st.caption("Select an indexed policy in the sidebar to run a new audit.")
-        run_audit = st.button("Run audit", type="primary", disabled=active is None or not question)
-        if run_audit and active is not None and question:
+        if run_audit_clicked and active is not None and question:
             try:
                 with st.spinner("Retrieving clauses and verifying the answer…", show_time=True):
-                    report = read_api(client, "POST", "/query", AUDIT, timeout=AUDIT_TIMEOUT, json={
-                        "doc_id": active.doc_id, "question": question, "retrieval_mode": mode.value, "top_k": top_k,
-                    })
+                    report = read_api(
+                        client, "POST", "/query", AUDIT, timeout=AUDIT_TIMEOUT,
+                        headers={"X-Gemini-API-Key": key} if key else None,
+                        json={
+                            "doc_id": active.doc_id, "question": question,
+                            "retrieval_mode": mode.value, "top_k": top_k,
+                        },
+                    )
             except PolicyAPIError as error:
                 st.error(str(error))
             else:
@@ -341,7 +476,8 @@ def main() -> None:
             if report is not None:
                 render_telemetry(report.telemetry)
                 st.divider()
-            render_history(client)
+            if not bundled:
+                render_history(client)
 
 
 if __name__ == "__main__":

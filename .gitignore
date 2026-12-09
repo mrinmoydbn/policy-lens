@@ -1,5 +1,6 @@
 .venv/
 .env
+.streamlit/secrets.toml
 storage/
 __pycache__/
 .pytest_cache/

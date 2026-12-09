@@ -87,6 +87,8 @@ def test_streamlit_initializes_and_runs_audit_offline(monkeypatch, report):
 
     def handle_request(self, request):
         match request.method, request.url.path:
+            case "GET", "/health":
+                return httpx.Response(200, json={"status": "ok"})
             case "GET", "/policies":
                 return httpx.Response(200, json=policies)
             case "DELETE", path if path == f"/policies/{policy.doc_id}":
